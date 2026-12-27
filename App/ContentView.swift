@@ -11,7 +11,7 @@ import UniformTypeIdentifiers
 
 struct LoopPlayer: NSViewRepresentable {
     let url: URL
-    func makeNSView(context: Context) -> LoopView { LoopView(frame: .zero) }
+    func makeNSView(context: Context) -> LoopView { LoopView(glass: true) }
     func updateNSView(_ view: LoopView, context: Context) { view.show(url) }
     static func dismantleNSView(_ view: LoopView, coordinator: ()) { view.playing = false }
 }
@@ -28,24 +28,23 @@ struct ContentView: View {
     var body: some View {
         ZStack(alignment: .bottomLeading) {
             LoopPlayer(url: model.scene.url(model.mood)).ignoresSafeArea()
-            LinearGradient(colors: [.clear, .black.opacity(0.6)], startPoint: .center, endPoint: .bottom)
-                .ignoresSafeArea().allowsHitTesting(false)
-            VStack(alignment: .leading, spacing: 16) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(model.scene.title)
-                        .font(.system(size: 46, weight: .semibold, design: .rounded))
-                        .lineLimit(1)
-                        .contentTransition(.opacity)
-                    if model.scene.moods { Label(model.mood.title, systemImage: model.mood.icon).font(.system(size: 14, weight: .medium)).opacity(0.85) }
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 12) {
+                    Text(model.scene.title).font(.system(size: 22, weight: .semibold, design: .rounded)).lineLimit(1).contentTransition(.opacity)
+                    if model.scene.moods { Label(model.mood.title, systemImage: model.mood.icon).font(.system(size: 13, weight: .medium)).opacity(0.85) }
+                    Spacer(minLength: 12)
+                    places
                 }
-                .shadow(color: .black.opacity(0.45), radius: 14)
-                .padding(.horizontal, 28)
-                places.padding(.horizontal, 28)
-                kinds.padding(.horizontal, 28)
+                .padding(.horizontal, 20)
+                kinds.padding(.horizontal, 20)
                 filmstrip
             }
-            .padding(.bottom, 22)
+            .padding(.vertical, 16)
+            .glassEffect(.regular.tint(.black.opacity(0.35)), in: .rect(cornerRadius: 26))
+            .padding(16)
         }
+        // the lit edge of a pane of glass
+        .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(LinearGradient(colors: [.white.opacity(0.55), .white.opacity(0.12), .white.opacity(0.3)], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1).ignoresSafeArea().allowsHitTesting(false) }
         .overlay(alignment: .topTrailing) { corner.padding(.top, 14).padding(.trailing, 20) }
         .animation(.smooth(duration: 0.4), value: model.scene)
         .frame(minWidth: 880, minHeight: 580)
@@ -64,15 +63,15 @@ struct ContentView: View {
     private var corner: some View {
         GlassEffectContainer(spacing: 10) {
             HStack(spacing: 10) {
-                pill("Weather", "cloud.sun.fill", model.settings.city != nil && !model.settings.weatherOn.isEmpty) { panel = .weather }
+                pill("Weather", "cloud.sun.fill", model.settings.city != nil && !model.settings.weatherOn.isEmpty, floating: true) { panel = .weather }
                     .popover(isPresented: open(.weather), arrowEdge: .bottom) {
                         Form { WeatherSection(model: model) }.formStyle(.grouped).frame(width: 380).fixedSize(horizontal: false, vertical: true)
                     }
-                pill("AI usage", "gauge.with.needle", model.settings.ai) { panel = .ai }
+                pill("AI usage", "gauge.with.needle", model.settings.ai, floating: true) { panel = .ai }
                     .popover(isPresented: open(.ai), arrowEdge: .bottom) { AIPanel(model: model) }
                 Button { panel = .settings } label: { Image(systemName: "gearshape.fill").frame(width: 40, height: 40).contentShape(.circle) }
                     .buttonStyle(.plain)
-                    .glassEffect(.regular.interactive(), in: .circle)
+                    .glassEffect(.regular.tint(.black.opacity(0.35)).interactive(), in: .circle)
                     .help("Settings").accessibilityLabel("Settings")
                     .popover(isPresented: open(.settings), arrowEdge: .bottom) { SettingsPanel(model: model) }
             }
@@ -81,17 +80,15 @@ struct ContentView: View {
     private func open(_ p: Panel) -> Binding<Bool> { Binding(get: { panel == p }, set: { if !$0, panel == p { panel = nil } }) }
 
     private var places: some View {
-        GlassEffectContainer(spacing: 10) {
-            HStack(spacing: 10) {
+        HStack(spacing: 8) {
                 pill("Desktop", "menubar.dock.rectangle", model.settings.desktop) { model.settings.desktop.toggle() }
                 pill("Lock Screen", "lock.fill", model.slots.contains(.lock)) { model.set(.lock, !model.slots.contains(.lock)) }
                     .help("macOS uses one picture for both, so this also sets your normal wallpaper. Switch it off to get yours back.")
                 pill("Screensaver", "sparkles.tv", model.slots.contains(.saver)) { model.set(.saver, !model.slots.contains(.saver)) }
-            }
         }
     }
 
-    private func pill(_ title: String, _ icon: String, _ on: Bool, _ action: @escaping () -> Void) -> some View {
+    private func pill(_ title: String, _ icon: String, _ on: Bool, floating: Bool = false, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Label { Text(title) } icon: { Image(systemName: on ? "checkmark" : icon).contentTransition(.symbolEffect(.replace)).frame(width: 18) }
                 .font(.system(size: 14, weight: .medium))
@@ -100,7 +97,8 @@ struct ContentView: View {
                 .contentShape(.capsule)
         }
         .buttonStyle(.plain)
-        .glassEffect(on ? .regular.tint(.white.opacity(0.9)).interactive() : .regular.interactive(), in: .capsule)
+        .background(.white.opacity(floating ? 0 : on ? 0.92 : 0.14), in: .capsule)
+        .glassEffect(floating ? Glass.regular.tint(on ? .white.opacity(0.9) : .black.opacity(0.35)).interactive() : .identity, in: .capsule)
         .animation(.smooth(duration: 0.25), value: on)
         .accessibilityAddTraits(.isToggle)
         .accessibilityValue(on ? "On" : "Off")
@@ -130,14 +128,17 @@ struct ContentView: View {
                     .frame(width: 148, height: 88).contentShape(.rect)
                 }
                 .buttonStyle(.plain)
-                .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 12))
+                .background(.white.opacity(0.12), in: .rect(cornerRadius: 12))
                 .help("MP4, MOV, AVI, GIF, PNG, JPEG and more. You can also drop files anywhere in this window.")
                 ForEach(shown) { scene in
                     Thumb(scene: scene, mood: model.mood, selected: scene == model.scene, progress: model.progress[scene.id]) { model.pick(scene) }
-                        .contextMenu { if scene.kind == .mine { Button("Remove", role: .destructive) { model.remove(scene) } } }
+                        .contextMenu {
+                            Button(scene.files.isEmpty ? "Move to Trash" : "Remove", systemImage: "trash", role: .destructive) { model.remove(scene) }.disabled(!model.canRemove(scene))
+                        }
+                        .accessibilityAction(named: "Remove") { model.remove(scene) }
                 }
             }
-            .padding(.horizontal, 28).padding(.vertical, 6)
+            .padding(.horizontal, 20).padding(.vertical, 4)
         }
         .scrollIndicators(.never)
     }
@@ -238,6 +239,10 @@ private struct SettingsPanel: View {
                     }
                 } header: { Text("Backgrounds") } footer: { Text("Or click one in the gallery to get just that one.") }
             }
+            Section {
+                ForEach(model.removed) { s in LabeledContent(s.title) { Button("Bring back") { model.bringBack([s]) } } }
+                if model.removed.count > 1 { Button("Bring all back") { model.bringBack(model.removed) } }
+            } header: { Text("Removed backgrounds") } footer: { Text("Right-click a background in the gallery to remove it. It stays removed after updates.") }
             Section("Mac") {
                 Toggle("Open at login", isOn: $model.openAtLogin)
                 Toggle("Pause on battery", isOn: $model.settings.pauseOnBattery)

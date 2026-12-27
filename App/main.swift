@@ -24,6 +24,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         window.titlebarAppearsTransparent = true
         window.isReleasedWhenClosed = false
         window.setFrameAutosaveName("main")
+        window.isMovable = false  // LoopView moves it, so the glass stays lined up
+        NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [weak self] e in self?.titleBar(e) == true ? nil : e }
         // at login, start quietly in the menu bar
         let event = NSAppleEventManager.shared().currentAppleEvent
         if event?.paramDescriptor(forKeyword: keyAEPropData)?.enumCodeValue != keyAELaunchedAsLogInItem { openWindow() }
@@ -48,6 +50,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         NotificationCenter.default.removeObserver(self, name: NSWindow.willCloseNotification, object: window)
         window.contentView = nil
     }
+
+    /// True when the click was on the empty title bar, which drags the window or, twice, zooms it.
+    private func titleBar(_ e: NSEvent) -> Bool {
+        guard e.window === window, let content = window.contentView, e.locationInWindow.y > window.contentLayoutRect.maxY,
+              !(content.superview?.hitTest(e.locationInWindow) is NSControl), let glass = find(LoopView.self, in: content) else { return false }
+        if e.clickCount == 2 { window.performZoom(nil) } else { glass.startDrag() }
+        return true
+    }
+    private func find<V: NSView>(_ kind: V.Type, in view: NSView) -> V? { view as? V ?? view.subviews.lazy.compactMap { self.find(kind, in: $0) }.first }
 
     // MARK: Menu bar item
 

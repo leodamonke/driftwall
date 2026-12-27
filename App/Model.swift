@@ -19,12 +19,13 @@ struct Settings: Codable, Equatable {
     var ai = false
     var usageOn: Set<Place> = [.desktop, .lock, .saver]
     var spots: [String: Spot]?  // widgets the user has moved
+    var removed: [String]?  // built-in backgrounds the user doesn't want, kept through updates
     var getAll: Bool?  // download every background; nil in settings saved before 1.2
 }
 
 @Observable final class Model {
     var settings: Settings { didSet { if settings != oldValue { save(); react(oldValue) } } }
-    private(set) var scenes = Library.all
+    private(set) var scenes: [Scene] = []
     private(set) var slots: Set<SystemWallpaper.Slot> = []
     private(set) var mood = Mood.day
     private(set) var weather: Weather?
@@ -59,6 +60,7 @@ struct Settings: Codable, Equatable {
             settings.getAll = true
             save()
         }
+        scenes = wanted()
         mood = currentMood()
         if let old = scenes.first(where: { $0.id == settings.scene }), !old.missing.isEmpty {
             Downloads.rescue(old)
@@ -83,7 +85,7 @@ struct Settings: Codable, Equatable {
     /// The system's own setting is the truth: if the user picked another wallpaper, our switch shows off.
     func sync() {
         slots = SystemWallpaper.active()
-        if Library.all != scenes { scenes = Library.all }  // files added to the Private folder show up by themselves
+        if wanted() != scenes { scenes = wanted() }  // files added to the Private folder show up by themselves
         desktop.matchesLockScreen = slots.contains(.lock)
     }
 
@@ -116,6 +118,7 @@ struct Settings: Codable, Equatable {
                 if self?.progress[s.id] != nil { self?.progress[s.id] = (Double(i) + done) / Double(names.count) }
             }
         }
+        if settings.removed?.contains(s.id) == true { s.files.forEach { try? FileManager.default.removeItem(at: Downloads.folder.appending(path: $0)) }; return }
         if picked == s.id { picked = nil; if settings.scene == s.id { show() } else { settings.scene = s.id } }
     }
 
@@ -126,7 +129,7 @@ struct Settings: Codable, Equatable {
         guard settings.getAll == true, fetchingAll == nil else { return }
         fetchingAll = Task { @MainActor in
             defer { fetchingAll = nil }
-            for s in notHere where progress[s.id] == nil {
+            for s in notHere where progress[s.id] == nil && settings.removed?.contains(s.id) != true {
                 do { try await fetch(s, sparing: true) } catch { waiting = !Task.isCancelled; return }  // tick() tries again
                 waiting = false
             }
@@ -142,7 +145,7 @@ struct Settings: Codable, Equatable {
             for url in urls {
                 do {
                     let new = try await Library.add(url)
-                    scenes = Library.all
+                    scenes = wanted()
                     settings.scene = new.id
                 } catch { self.error = error.localizedDescription }
             }
@@ -150,12 +153,29 @@ struct Settings: Codable, Equatable {
     }
 
     func remove(_ old: Scene) {
-        guard old.kind == .mine else { return }
-        if old == scene { settings.scene = Library.builtIn[0].id }
-        try? FileManager.default.trashItem(at: old.url(), resultingItemURL: nil)
-        Library.custom.removeAll { $0.id == old.id }
-        scenes = Library.all
+        guard canRemove(old) else { return }
+        if picked == old.id { picked = nil }
+        if old == scene, let next = scenes.first(where: { $0 != old && $0.playable }) { settings.scene = next.id }
+        if old.files.isEmpty {  // the user's own: only the Trash has another copy
+            do { try FileManager.default.trashItem(at: old.url(), resultingItemURL: nil) } catch { self.error = error.localizedDescription; return }
+            Library.custom.removeAll { $0.id == old.id }
+        } else {
+            for name in old.files { try? FileManager.default.removeItem(at: Downloads.folder.appending(path: name)) }
+            settings.removed = (settings.removed ?? []) + [old.id]
+        }
+        scenes = wanted()
     }
+
+    /// There must always be one left to show.
+    func canRemove(_ s: Scene) -> Bool { scenes.contains { $0 != s && $0.playable } }
+
+    var removed: [Scene] { Library.builtIn.filter { settings.removed?.contains($0.id) == true } }
+    func bringBack(_ back: [Scene]) {
+        settings.removed?.removeAll { id in back.contains { $0.id == id } }
+        scenes = wanted()
+    }
+
+    private func wanted() -> [Scene] { Library.all.filter { settings.removed?.contains($0.id) != true } }
 
     func setCity(_ typed: String) {
         let text = typed.trimmingCharacters(in: .whitespaces)
