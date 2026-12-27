@@ -217,7 +217,8 @@ struct Settings: Codable, Equatable {
                 }
                 // laid out on a screen like the user's, then stored as shares so every display can use them
                 let room = CGRect(origin: .zero, size: NSScreen.main?.visibleFrame.size ?? CGSize(width: 1470, height: 890))
-                let places = Layout.place(pictures.map { ($0.id, $0.size) }, spots: settings.spots ?? [:], in: room)
+                var places = Layout.place(pictures.map { ($0.id, $0.size) }, spots: settings.spots ?? [:], in: room)
+                if p == .lock { places = Layout.clearSignIn(places, in: room) }
                 let file = Shared.bubbles(p.rawValue)
                 if pictures.isEmpty { try? FileManager.default.removeItem(at: file); continue }
                 let all = pictures.map { b in let s = Spot(places[b.id]!, in: room); return Shared.Bubble(id: b.id, x: s.x, y: s.y, png: b.png) }

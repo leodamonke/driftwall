@@ -1,0 +1,26 @@
+<!DOCTYPE html><meta charset="utf-8"><title>Orb</title><body><script src="kit.js"></script><script type="importmap">{"imports":{"three":"./three/build/three.module.js"}}</script><script type="module">
+// A glass ball with slow blue weather inside, floating over still water.
+import { THREE, stage, vignette } from './kit3.js';
+const st = stage({ shadow: false, tone: THREE.NoToneMapping }), cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), sc = new THREE.Scene();
+const mat = new THREE.ShaderMaterial({ depthTest: false, uniforms: { p: { value: 0 } }, vertexShader: 'varying vec2 u;void main(){u=position.xy*vec2(1.7778,1.);gl_Position=vec4(position.xy,0.,1.);}', fragmentShader: `
+varying vec2 u; uniform float p; const float T=6.2831853;
+float h(vec3 q){q=fract(q*.3183099+.1);q*=17.;return fract(q.x*q.y*q.z*(q.x+q.y+q.z));}
+float vn(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*f*(f*(f*6.-15.)+10.);return mix(mix(mix(h(i),h(i+vec3(1,0,0)),f.x),mix(h(i+vec3(0,1,0)),h(i+vec3(1,1,0)),f.x),f.y),mix(mix(h(i+vec3(0,0,1)),h(i+vec3(1,0,1)),f.x),mix(h(i+vec3(0,1,1)),h(i+vec3(1,1,1)),f.x),f.y),f.z);}
+float fbm(vec3 x){float a=.5,s=0.;for(int i=0;i<6;i++){s+=a*vn(x);x=mat3(.0,.8,.6,-.8,.36,-.48,-.6,-.48,.64)*x*2.03+3.1;a*=.5;}return s;}
+vec3 weather(vec3 q){float a=T*p;vec3 o=.55*vec3(sin(a),cos(a),sin(a+2.));vec3 w=vec3(fbm(q*1.1+o),fbm(q*1.1-o+5.2),fbm(q*1.1+o.zxy+9.1))-.5;float f=fbm(q*1.25+2.3*w+o.yzx*.6);float g=fbm(q*2.1+2.9*w-o);
+  vec3 c=mix(vec3(.03,.24,.88),vec3(.10,.52,1.),smoothstep(.28,.5,f));c=mix(c,vec3(.42,.78,1.),smoothstep(.45,.62,f+.18*g));c=mix(c,vec3(1.),smoothstep(.50,.68,f+.22*(g-.3)));return c;}
+vec3 sky(vec3 d){float y=d.y*.5+.5;vec3 c=mix(vec3(.70,.84,.98),vec3(.24,.48,.90),smoothstep(.45,.95,y));c=mix(c,vec3(1.,.90,.86),.75*exp(-abs(y-.5)*9.));return c;}
+vec4 ball(vec3 ro,vec3 rd){ // colour, hit
+  float b=dot(ro,rd),k=b*b-dot(ro,ro)+1.;if(k<0.)return vec4(0.);float t=-b-sqrt(k);if(t<0.)return vec4(0.);vec3 q=ro+rd*t,n=q,r=refract(rd,n,.80);float L=-2.*dot(n,r);vec3 acc=vec3(0.);float tr=1.;
+  for(int i=0;i<18;i++){float s=(float(i)+.5)/18.*L;vec3 x=q+r*s;float rr=length(x);float d=smoothstep(1.,.80,rr)*(.35+1.6*smoothstep(.42,.7,fbm(x*1.5+.5*vec3(cos(T*p),sin(T*p),0.))));float a=1.-exp(-d*L/18.*3.2);vec3 c=weather(x*1.05);float lit=.62+.5*dot(normalize(x+1e-4),normalize(vec3(-.5,.8,.6)));acc+=tr*a*c*lit*1.42;tr*=1.-a;}
+  vec3 back=sky(refract(r,-(q+r*L),1.25)+vec3(0.,.001,0.));vec3 c=acc+tr*mix(vec3(.10,.40,.95),back,.45);
+  float fr=pow(1.-max(dot(-rd,n),0.),3.);vec3 rf=reflect(rd,n);c=mix(c,sky(rf)*1.15,.10+.80*fr);vec3 l=normalize(vec3(-.55,.75,.55));c+=vec3(1.)*(1.1*pow(max(dot(rf,l),0.),220.)+.32*smoothstep(.93,.99,dot(rf,l)));c+=vec3(.55,.8,1.)*.25*pow(max(dot(rf,normalize(vec3(.7,-.5,.4))),0.),14.);return vec4(c,1.);}
+void main(){ vec3 ro=vec3(0.,.12,5.2),rd=normalize(vec3(u*.42,-1.)),cen=vec3(0.,.46+.05*sin(T*p*2.),0.);float R=1.0;float hor=-.86;
+  vec3 c=sky(rd);vec4 o=ball((ro-cen)/R,rd);
+  if(rd.y<-.004){float t=(hor-ro.y)/rd.y;vec3 x=ro+rd*t;float fade=exp(-t*.035);vec2 rip=vec2(0.);float d0=length(x.xz);for(int i=0;i<5;i++){float a=float(i)*2.399+.7;vec2 k=vec2(cos(a),sin(a))*(2.6+1.7*float(i));rip+=k*.0052*cos(dot(k,x.xz)+T*p*float(2+i)+float(i)*3.);}
+    rip+=normalize(x.xz+1e-4)*.05*sin(d0*9.-T*p*12.)*exp(-d0*.75);vec3 n=normalize(vec3(-rip.x,1.,-rip.y));vec3 rr=reflect(rd,n);rr.y=abs(rr.y);vec3 w=sky(rr);vec4 b=ball((x-cen)/R,rr);w=mix(w,b.rgb,b.a);float f=.35+.65*pow(1.-abs(rd.y),4.);w=mix(vec3(.10,.30,.68),w,f);w*=1.-.38*exp(-d0*d0*.9);c=mix(sky(vec3(rd.x,.0,rd.z)),w,fade);}
+  c=mix(c,o.rgb,o.a);float g=length((ro+rd*5.2-cen).xy)/R;c+=vec3(.30,.55,1.)*.30*exp(-max(g-1.,0.)*3.2)*(1.-o.a);
+  c+=(h(vec3(gl_FragCoord.xy,1.))-.5)/160.;gl_FragColor=vec4(c,1.);}` });
+sc.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat));
+window.scene = (c, p) => { mat.uniforms.p.value = p; st.r.render(sc, cam); c.drawImage(st.r.domElement, 0, 0, W, H); for (let i = 0; i < 40; i++) { const q = wrap(hash(i) + p * (1 + i % 2)), x = W * hash(i * 3) + 40 * w(p, 1, hash(i * 7)), y = H * (1.05 - 1.1 * q); glow(c, x, y, 5 + 16 * hash(i * 5), '#ffffff', .5 * sin(q * PI)); } vignette(c, .28, '#0a2a6a'); };
+</script>

@@ -1,0 +1,18 @@
+<!DOCTYPE html><meta charset="utf-8"><title>Turning Tiles</title><body><script src="kit.js"></script><script>
+// Printed tiles that turn a quarter at a time in waves. Four waves make a whole turn, so the pattern comes home.
+const ease = x => x * x * (3 - 2 * x), BG = '#f3e9d8', C1 = ['#e4572e', '#17324d', '#f2a541', '#2a9d8f', '#e9b7a4'], SZ = 120, R = SZ / 2; let gr;
+function setup() { gr = mk(W, H); for (let i = 0; i < 70000; i++) { gr.fillStyle = hash(i) > .5 ? 'rgba(255,255,255,.10)' : 'rgba(60,30,10,.06)'; gr.fillRect(W * hash(i * 1.7), H * hash(i * 2.9), 1.6, 1.6); } }
+const DRAW = [
+  (c, a, b) => { fill(c, a, c => { c.moveTo(-R, -R); c.arc(-R, -R, SZ, 0, PI / 2); c.closePath(); }); fill(c, b, c => { c.moveTo(-R, -R); c.arc(-R, -R, R, 0, PI / 2); c.closePath(); }); },
+  (c, a, b) => { for (const s of [-1, 1]) for (const [r, h] of [[R * 1.5, a], [R, BG], [R * .5, b]]) fill(c, h, c => { c.moveTo(s * R, s * R); c.arc(s * R, s * R, r, s > 0 ? PI : 0, s > 0 ? PI * 1.5 : PI / 2); c.closePath(); }); },
+  (c, a, b) => { fill(c, a, c => { c.moveTo(-R, -R); c.lineTo(R, -R); c.lineTo(-R, R); }); cir(c, 22, 22, 20, b); },
+  (c, a, b) => { fill(c, a, c => c.arc(0, -R, R, 0, PI)); fill(c, b, c => c.arc(0, R, R, PI, TAU)); },
+  (c, a, b) => { for (let i = 0; i < 4; i++) fill(c, i % 2 ? b : a, c => c.rect(-R + i * 30, -R, 15, SZ)); }];
+window.scene = (c, p) => { c.fillStyle = BG; c.fillRect(0, 0, W, H);
+  for (let j = 0; j < 9; j++) for (let i = 0; i < 16; i++) { const h = hash(i * 7.3 + j * 31.7), k = floor(hash(i * 3.1 + j * 17.9) * 4.35), a = C1[floor(h * 5)], b = C1[(floor(h * 5) + 1 + floor(hash(i + j * 9) * 3)) % 5], x = i * SZ + R, y = j * SZ + R; let t = 0;
+    // four waves, each from another corner of the page
+    [[-.5, -.5], [16, 4], [8, 9.5], [7.5, 4]].forEach(([u, v], n) => { const d = hypot(i - u, j - v) / 19, s = n * .25 + .01 + d * .12; t += ease(clamp((p - s) / .085)); });
+    const q = t - floor(t), z = 1 - .10 * sin(q * PI), dir = (i + j) % 2 ? 1 : -1; c.save(); c.translate(x, y); c.scale(z, z); c.beginPath(); c.rect(-R, -R, SZ, SZ); c.clip(); c.fillStyle = h > .78 ? mix(b, BG, .72) : BG; c.fillRect(-R, -R, SZ, SZ); c.rotate(dir * t * PI / 2); DRAW[k](c, a, b); c.restore();
+  }
+  c.drawImage(gr.canvas, 0, 0, W, H); c.fillStyle = rad(c, 700, 380, 1500, A('#ffffff', .10), A('#5a2a10', .16)); c.fillRect(0, 0, W, H); };
+</script>

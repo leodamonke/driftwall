@@ -1,0 +1,47 @@
+<!DOCTYPE html><meta charset="utf-8"><title>Rainy Window</title><body><script type="importmap">{"imports":{"three":"./three/build/three.module.js"}}</script><script src="kit.js"></script><script type="module">
+// Rain runs down a window over a city at night; on the sill a cat sleeps next to a hot drink and a candle.
+import { THREE, stage, std, add, group, rb, cyl, sleepyCat, show, vignette } from './kit3.js';
+const st = stage({ fov: 30, env: .12, exposure: 1.05, tone: THREE.NeutralToneMapping }), { sc, cam } = st; sc.background = new THREE.Color('#0b0a18');
+const sharp = mk(1280, 720), soft = mk(1280, 720), tex = g => { const t = new THREE.CanvasTexture(g.canvas); t.colorSpace = THREE.SRGBColorSpace; return t; }, ts = tex(sharp), tb = tex(soft);
+const towers = [0, 1, 2].flatMap(l => [...Array(13)].map((_, i) => ({ l, x: i * 106 - 50 + 60 * hash(i + l * 40), w: 70 + 50 * hash(i * 3 + l), h: (330 - l * 70) * (.55 + .6 * hash(i * 7 + l * 9)) })));
+function city(p) {
+  const c = sharp; c.fillStyle = lin(c, 0, 0, 0, 720, '#10123a', '#3b2a68', '#a8506e', '#f08a5c'); c.fillRect(0, 0, 1280, 720);
+  for (const [n, b] of towers.entries()) { const y = 640 - b.h; c.fillStyle = ['#4a3568', '#2f2450', '#1a1536'][b.l]; c.fillRect(b.x, y, b.w, 720); for (let j = 0; j < b.h / 24; j++) for (let i = 0; i < b.w / 17 - 1; i++) { const r = hash(n * 91 + j * 13 + i * 7); if (r < .52) continue; c.fillStyle = A(['#ffd27a', '#ffb35c', '#fff0c8', '#8fd8ff'][floor(r * 40) % 4], .55 + .4 * pow(.5 + .5 * w(p, 1 + n % 3, r * 9), .4)); c.fillRect(b.x + 7 + i * 17, y + 10 + j * 24, 9, 13); } }
+  c.fillStyle = '#120e28'; c.fillRect(0, 640, 1280, 80);
+  for (let i = 0; i < 26; i++) { const d = i % 2 ? 1 : -1, x = wrap(hash(i) + d * p * (1 + i % 3)) * 1400 - 60, y = d > 0 ? 664 : 690; glow(c, x, y, 34, d > 0 ? '#ff3b4e' : '#fff0c0', 1); glow(c, x + 16, y, 30, d > 0 ? '#ff3b4e' : '#fff0c0', .9); }
+  for (let i = 0; i < 7; i++) { const x = 90 + i * 190, col = i % 3 === 1 ? ['#46f0a0', '#46d8f0'][i % 2] : ['#ff5fa2', '', '#38c8ff'][i % 3]; glow(c, x, 560 + 30 * hash(i), 60, col, 1); }
+  soft.filter = 'blur(13px) saturate(1.25) brightness(1.1)'; soft.drawImage(sharp.canvas, -20, -20, 1320, 760); soft.filter = 'none'; soft.save(); soft.globalCompositeOperation = 'screen';
+  for (let i = 0; i < 46; i++) { const r = 13 + 30 * hash(i * 5), x = 1280 * hash(i * 3 + 1), y = 250 + 430 * pow(hash(i * 11), .7), col = ['#ffb35c', '#ff5f7a', '#ffd9a0', '#5cc8ff', '#ff8f4a', '#c58aff'][i % 6], a = .20 + .22 * (.5 + .5 * w(p, 1 + i % 3, hash(i))); cir(soft, x, y, r, A(col, a)); soft.strokeStyle = A(col, a); soft.lineWidth = 2; soft.stroke(); }
+  soft.restore(); ts.needsUpdate = tb.needsUpdate = true;
+}
+const glass = new THREE.ShaderMaterial({ toneMapped: false, uniforms: { A: { value: ts }, B: { value: tb }, p: { value: 0 } }, vertexShader: 'varying vec2 u;void main(){u=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: `
+varying vec2 u; uniform sampler2D A,B; uniform float p; const float T=6.2831853;
+float h1(vec2 q){q=fract(q*vec2(123.34,456.21));q+=dot(q,q+45.32);return fract(q.x*q.y);} vec2 h2(vec2 q){return vec2(h1(q),h1(q+17.7));}
+// one layer of running drops: N columns, each slides a whole number K of its own rows per loop
+void run(vec2 q,float N,float rows,float seed,inout vec2 n,inout float clr,inout float hi){
+  float gx=q.x*N+seed*.37, id=floor(gx); vec2 rr=h2(vec2(id,seed)); float K=2.+floor(rr.x*3.); float yy=q.y*rows+K*p+rr.y*7.; yy+=.13*sin(T*(p*K+rr.x*4.)); float row=mod(floor(yy),K); vec2 r3=h2(vec2(id*3.+row,seed+50.)); if(r3.x<.34)return;
+  float f=fract(yy), wob=.13*sin(q.y*21.+rr.x*30.)*smoothstep(.06,.4,f)+.06*sin(q.y*53.+rr.y*20.), x=fract(gx)-.5-(r3.y-.5)*.4-wob*.6; float asp=N/rows/1.78; vec2 v=vec2(x,(f-.10)/1.)*vec2(1.,asp); v.y*=v.y>0.?.62:1.05; float R=.13+.09*r3.x, d=length(v)/R;
+  if(d<1.){n=v/R*(.35+.65*d);clr=1.;hi+=smoothstep(.42,.1,length(v/R-vec2(-.35,.45)))*.7;return;}
+  if(f>.10){float w=R*.62*(1.-(f-.1)/.9),t=smoothstep(w,w*.55,abs(x));clr=max(clr,t*(1.-f*.75));n.x+=x/R*.4*t; float k=26.; vec2 b=vec2(x+.05*sin(floor(yy*k)*9.),(fract(yy*k)-.5)/k*asp); float br=.055*h1(vec2(floor(mod(yy,K)*k+.001),id))*(1.-f*.6), e=length(b)/max(br,.001); if(e<1.){n=b/br*.8;clr=1.;hi+=smoothstep(.5,.1,length(b/br-vec2(-.3,.4)))*.35;}}
+}
+void main(){ vec2 n=vec2(0.);float clr=0.,hi=0.; vec2 q=u;
+  for(int l=0;l<3;l++){float s=22.+22.*float(l);vec2 g=q*vec2(s*1.78,s)+float(l)*7.7,i=floor(g),f=fract(g)-.5,r=h2(i+float(l)*31.);f-=(r-.5)*.45;float life=.5+.5*sin(T*p+r.x*50.);float R=(.08+.30*r.y*r.y)*(.55+.45*life),d=length(f)/R;if(r.x<.46&&d<1.){n=f/R*(.3+.7*d);clr=1.;hi+=smoothstep(.45,.1,length(f/R-vec2(-.35,.42)))*.45;}}
+  run(q,11.,1.6,1.,n,clr,hi);run(q,19.,2.2,2.,n,clr,hi);run(q,31.,3.1,3.,n,clr,hi);
+  vec3 fog=texture2D(B,u).rgb*.80+vec3(.030,.035,.06); vec2 z=clamp(u-n*vec2(.16,.26),.002,.998); vec3 see=mix(texture2D(A,z).rgb,texture2D(B,z).rgb,.35)*1.2; float edge=smoothstep(.55,1.,length(n)); see*=1.-.55*edge;
+  gl_FragColor=vec4(mix(fog,see,clr)+hi*vec3(.75,.82,1.)*.55,1.);
+#include <colorspace_fragment>
+}` });
+const pane = add(sc, new THREE.PlaneGeometry(12.8, 7.2), glass, 0, 3.1, -1.1); pane.castShadow = pane.receiveShadow = false;
+const wood = std('#8a5638', { roughness: .5, clearcoat: .25 }), frame = std('#5b3a2c', { roughness: .55 }), m = (c, o) => std(c, { roughness: .6, ...o });
+add(sc, rb(14, .3, 2.7, .08), wood, 0, -.15, .15); for (const x of [-4.45, 4.45]) add(sc, rb(.34, 8, .34, .06), frame, x, 3.6, -.95); add(sc, rb(.16, 8, .2, .04), frame, 1.65, 3.6, -.98); add(sc, rb(14, .3, .34, .06), frame, 0, .14, -.95); add(sc, rb(14, .4, .34, .06), frame, 0, 5.5, -.95);
+const kit = sleepyCat(sc, { fur: '#d98a4e', tip: '#fff0dc' }); kit.g.position.set(-2.15, 0, .25); kit.g.scale.setScalar(1.35); kit.g.rotation.y = .25; add(sc, rb(2.5, .16, 1.75, .08), m('#4f6fb0', { sheen: 1, roughness: .9 }), -2.1, .03, .25); kit.g.position.y = .1;
+const mug = group(sc, .62, 0, .55); add(mug, cyl(.29, .25, .56, 60), m('#e9e2d4', { clearcoat: .6, roughness: .35 }), 0, .28); add(mug, cyl(.25, .25, .02, 50), m('#3c2016', { roughness: .2 }), 0, .545); add(mug, new THREE.TorusGeometry(.16, .045, 16, 40), m('#e9e2d4', { clearcoat: .6, roughness: .35 }), .33, .29, 0); add(mug, cyl(.292, .286, .09, 60), m('#d9573f'), 0, .36);
+[['#c2483f', 1.5, .2], ['#e8b04a', 1.35, .17], ['#3f7f86', 1.42, .22]].reduce((y, [c, l, h], i) => { const b = group(sc, 2.75 + .05 * i, y, .1); b.rotation.y = .12 - .14 * i; add(b, rb(l, h, .95, .025), m(c), 0, h / 2); add(b, rb(l - .06, h - .06, .93, .01), m('#f2e6cf'), .04, h / 2, .02); return y + h; }, 0);
+const can = group(sc, 2.75, .59, .1); add(can, cyl(.2, .2, .42, 50), m('#f6e2c2', { emissive: '#ff8a3a', emissiveIntensity: .35 }), 0, .21); add(can, cyl(.31, .27, .06, 50), m('#b98a4a', { metalness: .7, roughness: .3 }), 0, .03); const fl = add(can, new THREE.SphereGeometry(.06, 24, 20), new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffd98a').multiplyScalar(3) }), 0, .56, 0); fl.castShadow = false; const fire = new THREE.PointLight('#ff9a4a', 7, 8, 1.8); fire.position.set(2.75, 1.42, .45); fire.castShadow = true; fire.shadow.mapSize.set(2048, 2048); fire.shadow.bias = -.002; fire.shadow.radius = 6; sc.add(fire);
+const pot = group(sc, 3.95, 0, .35); add(pot, cyl(.36, .27, .55, 50), m('#c96a4a'), 0, .28); const leaves = [...Array(22)].map((_, i) => { const sh = new THREE.Shape(); sh.moveTo(0, 0); sh.bezierCurveTo(.16, .2, .13, .55, 0, .78); sh.bezierCurveTo(-.13, .55, -.16, .2, 0, 0); const g = new THREE.ShapeGeometry(sh, 16), a = g.attributes.position; for (let k = 0; k < a.count; k++) a.setZ(k, .5 * a.getY(k) ** 2 + .8 * a.getX(k) ** 2); g.computeVertexNormals(); const l = add(pot, g, m(['#4f9a62', '#3f8558', '#6cb070'][i % 3], { side: 2 }), 0, .5, 0); l.rotation.order = 'YXZ'; l.rotation.set(.12 + .85 * hash(i * 3), i * 2.4, 0); l.scale.setScalar(.9 + .7 * hash(i * 7)); l.userData.r = l.rotation.x; return l; });
+const key = new THREE.DirectionalLight('#ffd0a0', 1.15); key.position.set(3, 6, 7); key.castShadow = true; key.shadow.mapSize.set(4096, 4096); Object.assign(key.shadow.camera, { left: -7, right: 7, top: 7, bottom: -4 }); key.shadow.normalBias = .03; key.shadow.radius = 6; sc.add(key, new THREE.HemisphereLight('#6a78d8', '#5a3020', .9)); const back = new THREE.DirectionalLight('#8a7aff', 1.6); back.position.set(-3, 4, -6); sc.add(back);
+window.scene = (c, p) => { city(p); glass.uniforms.p.value = p; kit.go(p); const k = .5 * w(p, 23) + .3 * w(p, 37, .3) + .2 * w(p, 61, .7); fire.intensity = 7 + 1.1 * k; fl.scale.set(1 + .06 * k, 2.0 + .22 * k, 1 + .06 * k); fl.position.x = .012 * w(p, 13); leaves.forEach((l, i) => l.rotation.x = l.userData.r + .02 * w(p, 2, i * .13));
+  cam.position.set(.35 * w(p, 1), 2.35 + .08 * w(p, 1, .3), 9.6); cam.lookAt(.12 * w(p, 1), 2.35, 0); show(c, st, { bloom: .32, cut: 1.7, blur: 10 });
+  // steam, drawn as soft curls over the picture
+  const v = new THREE.Vector3(.62, .62, .55).project(cam), sx = (v.x + 1) * W / 2, sy = (1 - v.y) * H / 2; c.save(); c.globalCompositeOperation = 'screen'; for (let i = 0; i < 26; i++) { const q = wrap(p * 4 + i / 26), x = sx + 26 * sin(q * 5 + p * TAU * 2 + (i % 2) * 2) * q, y = sy - 210 * q, r = 14 + 40 * q; c.fillStyle = rad(c, x, y, r, A('#ffe8d8', .085 * sin(q * PI)), A('#ffe8d8', 0)); c.fillRect(x - r, y - r, 2 * r, 2 * r); } c.restore(); vignette(c, .5, '#05030f'); };
+</script>

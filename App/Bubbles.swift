@@ -26,7 +26,7 @@ enum Forecast {
     /// MET Norway: free for any app, asks only for credit and an app name in the request.
     static func load(_ c: City) async throws -> Weather {
         var r = URLRequest(url: URL(string: "https://api.met.no/weatherapi/locationforecast/2.0/compact?lat=\(c.lat)&lon=\(c.lon)")!)
-        r.setValue("Driftwall/1.0 \(Shared.appID)", forHTTPHeaderField: "User-Agent")
+        r.setValue("Driftwall/1.1 \(Shared.appID)", forHTTPHeaderField: "User-Agent")
         let (data, response) = try await URLSession.shared.data(for: r)
         guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
         return try parse(data, city: c.name)
@@ -106,7 +106,7 @@ enum Usage {
             case .claude:
                 return parseClaude(run(tool, ["-p", "/usage", "--setting-sources", "", "--strict-mcp-config", "--no-session-persistence"], input: ""))
             case .chatgpt:
-                let hello = #"{"id":0,"method":"initialize","params":{"clientInfo":{"name":"driftwall","title":"Driftwall","version":"1.0"}}}"#
+                let hello = #"{"id":0,"method":"initialize","params":{"clientInfo":{"name":"driftwall","title":"Driftwall","version":"1.1"}}}"#
                 return parseCodex(run(tool, ["app-server"], input: [hello, #"{"method":"initialized"}"#, #"{"id":1,"method":"account/rateLimits/read"}"#].joined(separator: "\n") + "\n",
                                       until: "\"id\":1,"))
             }

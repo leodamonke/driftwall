@@ -1,0 +1,17 @@
+<!DOCTYPE html><meta charset="utf-8"><title>Rising Line</title><body><script src="kit.js"></script><script>
+// One bright line climbs and falls like a chart and becomes a mountain range. Every layer repeats inside the loop.
+const N = 128, val = (k, n, i) => hash(((i % n) + n) % n * 5.7 + n * 1.3 + k * 91), noise = (k, n, u) => { const x = u * n, i = floor(x), f = x - i; return lerp(val(k, n, i), val(k, n, i + 1), f); };
+const ridge = (k, u, b) => { let s = 0, a = 1, t = 0; for (let n = b; n <= b * 16; n *= 2) { s += a * noise(k, n, u); t += a; a *= .46; } return s / t; };
+const LAY = [{ y: 660, h: 430, per: 1920, b: 4, col: '#3a3f7a' }, { y: 790, h: 560, per: 1920, b: 3, col: '#2a2d62' }, { y: 930, h: 900, per: 3840, b: 5, col: '#141635' }];
+window.scene = (c, p) => { const a = p * TAU; c.fillStyle = lin(c, 0, 0, 0, H, '#141a44', '#4a3a86', '#c75f86', '#ffab73', '#ffd9a0'); c.fillRect(0, 0, W, H);
+  for (let i = 0; i < 130; i++) cir(c, W * hash(i * 3), 420 * hash(i * 7), 1.4, A('#ffffff', (.2 + .7 * pow(.5 + .5 * w(p, 1 + i % 3, hash(i)), 2)) * (1 - hash(i * 7))));
+  const sy = 540 + 26 * cos(a) - 60; glow(c, 1300, sy, 620, '#ffcf8a', .75); cir(c, 1300, sy, 122, '#fff0cc'); for (let i = 0; i < 4; i++) { c.fillStyle = A('#ffab8a', .55); c.fillRect(1160, sy + 28 + i * 25, 280, 4 + i * 3); }
+  for (let i = 0; i < 6; i++) { const u = wrap(hash(i * 5) + p), x = u * (W + 700) - 350, y = 190 + 60 * i; c.save(); c.translate(x, y); c.scale(1, .055); c.fillStyle = rad(c, 0, 0, 330, A('#ffd0c0', .55), A('#ffd0c0', 0)); c.fillRect(-330, -330, 660, 660); c.restore(); }
+  LAY.forEach((L, k) => { const f = x => L.y - L.h * (pow(ridge(k, (x + p * L.per) / L.per, L.b), 1.5) - .22), P = []; for (let x = -8; x <= W + 8; x += 4) P.push([x, f(x)]); const top = k === 2, shape = c => { P.forEach(q => c.lineTo(...q)); c.lineTo(W + 8, H + 9); c.lineTo(-8, H + 9); };
+    fill(c, lin(c, 0, L.y - L.h * .6, 0, H, mix(L.col, '#ff9a86', top ? .16 : .34), L.col, mix(L.col, '#ff9a86', top ? 0 : .5)), shape);
+    if (!top) { stroke(c, A('#ffd9b0', .30), 1.6, c => P.forEach(q => c.lineTo(...q))); return; }
+    clip(c, shape, c => { for (let i = 0; i < 26; i++) { const x = wrap(i / 26 - p * 2 + .001) * 1.0; const X = x * (W + 148) - 74; stroke(c, A('#8f9aff', .14), 1.4, c => { c.moveTo(X, 0); c.lineTo(X, H); }); } for (let y = 480; y < H; y += 74) stroke(c, A('#8f9aff', .12), 1.4, c => { c.moveTo(0, y); c.lineTo(W, y); }); c.save(); for (let i = 0; i < 26; i++) stroke(c, A('#ff8a6a', .022), 14 + 13 * i, c => P.forEach(q => c.lineTo(...q))); c.restore(); });
+    c.save(); c.globalCompositeOperation = 'lighter'; c.lineJoin = 'round'; for (const [q, al] of [[26, .10], [14, .16], [8, .3]]) stroke(c, A('#ff9a5a', al), q, c => P.forEach(z => c.lineTo(...z))); c.restore(); stroke(c, '#fff0d8', 4.2, c => P.forEach(q => c.lineTo(...q)));
+    const X = 1130, Y = f(X); stroke(c, A('#fff0d8', .4), 2, c => { c.setLineDash([4, 10]); c.moveTo(X, Y); c.lineTo(X, H); }); c.setLineDash([]); const b = wrap(p * 10); cir(c, X, Y, 16 + 60 * b, A('#ffe0b0', .35 * (1 - b))); glow(c, X, Y, 130, '#ffd9a0', .95); cir(c, X, Y, 14, '#ffffff'); cir(c, X, Y, 7, '#ff7a4a'); });
+  for (let i = 0; i < 5; i++) { const x = 620 + 130 * w(p, 1) + 40 * abs(i - 2), y = 300 + 26 * (i - 2) + 18 * w(p, 2), g = 10 * w(p, 18, i * .2); stroke(c, '#2a2650', 3, c => { c.moveTo(x - 18, y - g); c.quadraticCurveTo(x - 7, y - 7, x, y); c.quadraticCurveTo(x + 7, y - 7, x + 18, y - g); }); } };
+</script>

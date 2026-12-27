@@ -1,0 +1,9 @@
+// node render.mjs scene.html out.mov [frames]   ·   node render.mjs scene.html out.jpg --still 0.1,0.4
+import { spawn, execFileSync } from 'node:child_process'; import { mkdtempSync, writeFileSync } from 'node:fs'; import { join, resolve } from 'node:path'; import { tmpdir } from 'node:os'; import { createRequire } from 'node:module';
+const { chromium } = createRequire(process.env.PW + '/')('playwright-core'), [pg, out, a, b] = process.argv.slice(2), still = a === '--still', N = +a || 1200;
+const br = await chromium.launch({ channel: 'chrome', args: ['--allow-file-access-from-files', '--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] }), page = await br.newPage(); page.on('pageerror', e => { console.error(e.message); process.exit(1); });
+await page.goto('file://' + resolve(pg) + '?render&s=' + (still ? .5 : process.env.SCALE || 5 / 3)); await page.waitForFunction('window.ready');
+const grab = async p => Buffer.from(await page.evaluate(p => { draw(p); return document.querySelector('canvas').toDataURL('image/png').split(',')[1]; }, p), 'base64');
+if (still) { const d = mkdtempSync(join(tmpdir(), 'st')), t = b.split(',').map(Number); for (const [i, p] of t.entries()) writeFileSync(join(d, `${i}.png`), await grab(p)); execFileSync('ffmpeg', ['-y', '-v', 'error', '-i', join(d, '%d.png'), '-vf', `tile=${t.length > 1 ? 2 : 1}x${Math.ceil(t.length / 2)}`, '-frames:v', '1', '-update', '1', out]); }
+else { const ff = spawn('ffmpeg', ['-y', '-v', 'error', '-f', 'image2pipe', '-framerate', '60', '-c:v', 'png', '-i', '-', ...process.env.ENC.split(' '), out], { stdio: ['pipe', 'inherit', 'inherit'] }), done = new Promise(r => ff.on('close', r)); for (let f = 0; f < N; f++) if (!ff.stdin.write(await grab(f / N))) await new Promise(r => ff.stdin.once('drain', r)); ff.stdin.end(); await done; }
+await br.close();

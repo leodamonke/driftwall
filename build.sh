@@ -2,7 +2,7 @@
 # Builds the app and its DMG into build/. "./build.sh app" stops before the DMG.
 set -euo pipefail
 cd "$(dirname "$0")"
-NAME="Driftwall"; ID="app.grabbit.driftwall"; VERSION="1.0"
+NAME="Driftwall"; ID="app.grabbit.driftwall"; VERSION="1.1"
 OUT=build; APP="$OUT/$NAME.app"; EXT="$APP/Contents/Extensions/DriftwallWallpaper.appex"
 rm -rf "$OUT/dmg" "$APP"; mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources/Videos" "$EXT/Contents/MacOS"
 

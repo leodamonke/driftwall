@@ -56,6 +56,17 @@ enum Layout {
         return placed
     }
 
+    /// macOS shows the picture and password at the bottom middle of the lock screen. A row that would sit behind them moves up as one.
+    static func clearSignIn(_ placed: [String: CGRect], in room: CGRect) -> [String: CGRect] {
+        // shortcut: the size of that area is an estimate, macOS doesn't say; measure it again if Apple changes the lock screen
+        let area = CGRect(x: room.midX - 160, y: room.minY, width: 320, height: 210)
+        guard placed.values.contains(where: { $0.intersects(area) }) else { return placed }
+        let low = placed.filter { $0.value.minY < area.maxY }, up = area.maxY + gap - low.values.map(\.minY).min()!
+        let moved = placed.mapValues { $0.minY < area.maxY ? $0.offsetBy(dx: 0, dy: up) : $0 }
+        let clash = moved.contains { a in moved.contains { $0.key != a.key && $0.value.intersects(a.value) } || a.value.maxY > room.maxY }
+        return clash ? placed : moved
+    }
+
     static func selfTest() {
         let room = CGRect(x: 0, y: 40, width: 1400, height: 860), a = CGSize(width: 244, height: 100)
         let corner = snap(CGRect(x: 1100, y: 700, width: 244, height: 100), in: room, others: [])
@@ -63,6 +74,8 @@ enum Layout {
         let row = place([("a", a), ("b", a), ("c", a)], spots: [:], in: room)
         precondition(row["a"]!.origin == CGPoint(x: 24, y: 64) && row["c"]!.origin == CGPoint(x: 540, y: 64))
         for (i, r) in row { for (j, s) in row where i != j { precondition(!r.intersects(s)) } }
+        let up = clearSignIn(row, in: room), side = ["a": CGRect(x: 24, y: 64, width: 244, height: 100)]
+        precondition(up["a"]!.origin == CGPoint(x: 24, y: 264) && up["c"]!.origin == CGPoint(x: 540, y: 264) && clearSignIn(side, in: room) == side)
         let free = CGRect(x: 333, y: 444, width: 244, height: 100), back = Spot(free, in: room).rect(a, in: room)
         precondition(abs(back.minX - 333) < 0.01 && abs(back.minY - 444) < 0.01)
     }

@@ -5,7 +5,7 @@ Free moving backgrounds for the Mac desktop, lock screen and screensaver. Needs 
 **Install:** download `Driftwall.dmg` from Releases, open it, and drag Driftwall into Applications.
 Driftwall isn't notarized by Apple yet, so the first time you open it macOS will stop it. Go to System Settings › Privacy & Security, scroll down and click **Open Anyway**.
 
-- 31 original backgrounds, calm, lively and AI-themed, sorted into simple categories. All of them loop without a jump. Ridgeline, Tide, Cloudline and Snowfall follow the time of day.
+- 49 original backgrounds, calm, lively and AI-themed, sorted into simple categories. All of them loop without a jump. Ridgeline, Tide, Cloudline and Snowfall follow the time of day.
 - Your own videos and pictures: MP4, MOV, PNG, JPEG, HEIC, GIF and more. AVI, MKV and WebM files that macOS can't read are converted if [ffmpeg](https://ffmpeg.org) is installed.
 - A weather bubble in °C or °F, and a bubble that shows how much of your Claude and ChatGPT limits you have used. Drag them where you like: they snap into place, or hold Shift to place them freely.
 
@@ -15,9 +15,10 @@ Driftwall isn't notarized by Apple yet, so the first time you open it macOS will
 
 ## Build
 
-Needs only the Xcode Command Line Tools, plus ffmpeg for drawing the videos.
+Needs only the Xcode Command Line Tools. Drawing the videos also needs ffmpeg, Node.js and Google Chrome.
 
-    tools/render-all.sh   # draws the background videos, about three hours
+    (cd tools/web && npm install && ln -sfn node_modules/three three)
+    tools/render-all.sh   # draws the background videos, several hours
     ./build.sh            # makes build/Driftwall.dmg
 
 macOS has no public way to add lock screen video. `Extension/` uses Apple's private wallpaper interface, so a macOS update can break it.

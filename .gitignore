@@ -4,3 +4,5 @@ videos/
 tools/private/
 samples/
 tools/web/three
+tools/web/node_modules/
+tools/web/package-lock.json
