@@ -19,6 +19,7 @@ struct Settings: Codable, Equatable {
     var ai = false
     var usageOn: Set<Place> = [.desktop, .lock, .saver]
     var spots: [String: Spot]?  // widgets the user has moved
+    var getAll: Bool?  // download every background; nil in settings saved before 1.2
 }
 
 @Observable final class Model {
@@ -32,6 +33,8 @@ struct Settings: Codable, Equatable {
     private(set) var checking = false
     private(set) var checked: Date?
     private(set) var adding = 0
+    private(set) var progress: [String: Double] = [:]  // scenes being downloaded, 0 to 1
+    private(set) var waiting = false  // "download all" had no connection
     private(set) var findingCity = false
     private(set) var cityNote: String?
     var error: String?
@@ -41,16 +44,26 @@ struct Settings: Codable, Equatable {
     @ObservationIgnored private var timer: Timer?
     @ObservationIgnored private var awake: NSObjectProtocol?
     @ObservationIgnored private var askedCity: String?
+    @ObservationIgnored private var picked: String?  // shown as soon as it is here
+    @ObservationIgnored private var fetchingAll: Task<Void, Never>?
     @ObservationIgnored private var weatherAt = Date.distantPast
     @ObservationIgnored private var usageAt = Date.distantPast
 
-    var scene: Scene { scenes.first { $0.id == settings.scene } ?? scenes[0] }
+    var scene: Scene { scenes.first { $0.id == settings.scene && $0.playable } ?? scenes[0] }
 
     init() {
         signal(SIGPIPE, SIG_IGN)  // a tool that quits early must not take us with it
         awake = ProcessInfo.processInfo.beginActivity(options: .userInitiatedAllowingIdleSystemSleep, reason: "Keeps the bubbles up to date")  // no App Nap
-        settings = UserDefaults.standard.data(forKey: "settings").flatMap { try? JSONDecoder().decode(Settings.self, from: $0) } ?? Settings()
+        settings = UserDefaults.standard.data(forKey: "settings").flatMap { try? JSONDecoder().decode(Settings.self, from: $0) } ?? Settings(getAll: false)
+        if settings.getAll == nil {  // from 1.1 or older, where every background came with the app: bring them back
+            settings.getAll = true
+            save()
+        }
         mood = currentMood()
+        if let old = scenes.first(where: { $0.id == settings.scene }), !old.missing.isEmpty {
+            Downloads.rescue(old)
+            pick(old, quietly: true)
+        }
         widgets.moved = { [weak self] in self?.settings.spots = $0 }
         sync()
         show()
@@ -80,6 +93,46 @@ struct Settings: Codable, Equatable {
             try SystemWallpaper.apply(on ? slots.union([slot]) : slots.subtracting([slot]))
         } catch { self.error = error.localizedDescription }
         sync()
+    }
+
+    /// Shows a background, after downloading it if it isn't on this Mac yet.
+    func pick(_ s: Scene, quietly: Bool = false) {
+        if s.missing.isEmpty { picked = nil; settings.scene = s.id; return }
+        picked = s.id
+        guard progress[s.id] == nil else { return }
+        Task { @MainActor in
+            do { try await fetch(s, sparing: false) } catch {
+                if !quietly, picked == s.id { self.error = "\(s.title) couldn't be downloaded. Check your internet connection and click it again." }
+            }
+        }
+    }
+
+    @MainActor private func fetch(_ s: Scene, sparing: Bool) async throws {
+        let names = s.missing
+        progress[s.id] = 0
+        defer { progress[s.id] = nil }
+        for (i, name) in names.enumerated() {
+            try await Downloads.get(name, sparing: sparing) { [weak self] done in
+                if self?.progress[s.id] != nil { self?.progress[s.id] = (Double(i) + done) / Double(names.count) }
+            }
+        }
+        if picked == s.id { picked = nil; if settings.scene == s.id { show() } else { settings.scene = s.id } }
+    }
+
+    var notHere: [Scene] { scenes.filter { !$0.missing.isEmpty } }
+
+    /// Goes on after a restart or a lost connection, until everything is here or the user stops it.
+    private func fetchAll() {
+        guard settings.getAll == true, fetchingAll == nil else { return }
+        fetchingAll = Task { @MainActor in
+            defer { fetchingAll = nil }
+            for s in notHere where progress[s.id] == nil {
+                do { try await fetch(s, sparing: true) } catch { waiting = !Task.isCancelled; return }  // tick() tries again
+                waiting = false
+            }
+            waiting = false
+            if notHere.isEmpty { settings.getAll = false }
+        }
     }
 
     func add(_ urls: [URL]) {
@@ -153,6 +206,7 @@ struct Settings: Codable, Equatable {
         if settings.pauseOnBattery != old.pauseOnBattery { updatePower() }
         if settings.city != old.city { weather = nil; weatherAt = .distantPast }
         if settings.ai && !old.ai { usageAt = .distantPast }
+        if settings.getAll != true { fetchingAll?.cancel(); waiting = false }
         tick()
     }
 
@@ -173,6 +227,7 @@ struct Settings: Codable, Equatable {
     private func tick() {
         let now = currentMood()
         if now != mood { mood = now; if scene.moods { show() } }
+        fetchAll()
         if let city = settings.city, !settings.weatherOn.isEmpty, weatherAt.timeIntervalSinceNow < -900 {
             weatherAt = .now
             Task { @MainActor in

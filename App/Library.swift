@@ -37,10 +37,31 @@ struct Scene: Codable, Identifiable, Hashable {
     /// `mood` only matters for scenes rendered in all four lights.
     func url(_ mood: Mood = .day) -> URL {
         if kind == .mine || id.hasPrefix("Private/") { return Library.folder.appending(path: "\(id).mov") }
-        return Bundle.main.resourceURL!.appending(path: "Videos/\(id)\(moods ? "-\(mood.rawValue)" : "").mov")
+        let wanted = file(mood)
+        // a light that isn't here yet borrows another one
+        return Self.find(wanted) ?? files.lazy.compactMap(Self.find).first ?? Downloads.folder.appending(path: wanted)
+    }
+
+    private func file(_ mood: Mood) -> String { "\(id)\(moods ? "-\(mood.rawValue)" : "").mov" }
+    /// Empty for the user's own videos.
+    var files: [String] { kind == .mine || id.hasPrefix("Private/") ? [] : moods ? Mood.allCases.map(file) : [file(.day)] }
+    var missing: [String] { files.filter { Self.find($0) == nil } }
+    var bundled: Bool { files.allSatisfy { FileManager.default.fileExists(atPath: Self.inside($0).path) } }
+    /// Something to show, even if not in every light.
+    var playable: Bool { files.isEmpty || missing.count < files.count }
+
+    private static func inside(_ name: String) -> URL { Bundle.main.resourceURL!.appending(path: "Videos/\(name)") }
+    private static func find(_ name: String) -> URL? {
+        [inside(name), Downloads.folder.appending(path: name)].first { FileManager.default.fileExists(atPath: $0.path) }
+    }
+
+    func poster(_ mood: Mood) -> CGImage? {
+        guard !files.isEmpty, let source = CGImageSourceCreateWithURL(Bundle.main.resourceURL!.appending(path: "Backgrounds/\(file(mood).dropLast(4)).jpg") as CFURL, nil) else { return nil }
+        return CGImageSourceCreateImageAtIndex(source, 0, nil)
     }
 
     func thumbnail(_ mood: Mood) async -> CGImage? {
+        if let picture = poster(mood) { return picture }
         let g = AVAssetImageGenerator(asset: AVURLAsset(url: url(mood)))
         g.appliesPreferredTrackTransform = true
         g.maximumSize = CGSize(width: 640, height: 640)
@@ -69,7 +90,7 @@ enum Library {
         .init(id: "garden", title: "Paper Garden", kind: .claude),
         .init(id: "orb", title: "ChatGPT: Orb", kind: .ai), .init(id: "twins", title: "Gemini: Twins", kind: .ai), .init(id: "chat", title: "ChatGPT: Conversation", kind: .ai),
         .init(id: "ribbons", title: "Gemini: Ribbons", kind: .ai), .init(id: "network", title: "Neural Network", kind: .ai), .init(id: "robots", title: "Robot Workshop", kind: .ai),
-    ].filter { FileManager.default.fileExists(atPath: $0.url().path) }
+    ]
 
     /// Backgrounds that live only on this Mac: any .mov in the Private folder joins the Claude set.
     static var personal: [Scene] {

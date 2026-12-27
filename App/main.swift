@@ -1,7 +1,7 @@
 import SwiftUI
 
 if CommandLine.arguments.contains("--self-test") {
-    SystemWallpaper.selfTest(); Schedule.selfTest(); Usage.selfTest(); Layout.selfTest()
+    SystemWallpaper.selfTest(); Schedule.selfTest(); Usage.selfTest(); Layout.selfTest(); Downloads.selfTest()
     exit(0)
 }
 
@@ -73,7 +73,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let group = m.scenes.filter { $0.kind == kind }
             if group.isEmpty { continue }
             scenes.submenu?.addItem(.sectionHeader(title: kind.rawValue))
-            for s in group { scenes.submenu?.addItem(item(s.title, s == m.scene) { m.settings.scene = s.id }) }
+            for s in group { scenes.submenu?.addItem(item(s.missing.isEmpty ? s.title : "\(s.title) (download)", s == m.scene) { m.pick(s) }) }
         }
         scenes.submenu?.addItem(.separator())
         scenes.submenu?.addItem(item("Add video or picture…") { [weak self] in self?.openWindow(); pickFiles(m) })

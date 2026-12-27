@@ -133,7 +133,7 @@ struct ContentView: View {
                 .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 12))
                 .help("MP4, MOV, AVI, GIF, PNG, JPEG and more. You can also drop files anywhere in this window.")
                 ForEach(shown) { scene in
-                    Thumb(scene: scene, mood: model.mood, selected: scene == model.scene) { model.settings.scene = scene.id }
+                    Thumb(scene: scene, mood: model.mood, selected: scene == model.scene, progress: model.progress[scene.id]) { model.pick(scene) }
                         .contextMenu { if scene.kind == .mine { Button("Remove", role: .destructive) { model.remove(scene) } } }
                 }
             }
@@ -228,6 +228,16 @@ private struct SettingsPanel: View {
                     Picker("Light", selection: $model.settings.mood) { ForEach(Mood.allCases, id: \.self) { Text($0.title) } }
                 }
             } header: { Text("Light") } footer: { Text("For \(Library.builtIn.filter(\.moods).map(\.title).formatted()).") }
+            if !model.notHere.isEmpty {
+                Section {
+                    LabeledContent {
+                        Button(model.settings.getAll == true ? "Stop" : "Download all") { model.settings.getAll = model.settings.getAll != true }
+                    } label: {
+                        Text("\(model.notHere.count) more to download")
+                        Text(model.waiting ? "Waiting for Wi-Fi…" : model.settings.getAll == true ? "Downloading…" : left)
+                    }
+                } header: { Text("Backgrounds") } footer: { Text("Or click one in the gallery to get just that one.") }
+            }
             Section("Mac") {
                 Toggle("Open at login", isOn: $model.openAtLogin)
                 Toggle("Pause on battery", isOn: $model.settings.pauseOnBattery)
@@ -235,6 +245,7 @@ private struct SettingsPanel: View {
         }
         .formStyle(.grouped).frame(width: 380, height: 520)
     }
+    private var left: String { Int64(model.notHere.flatMap(\.missing).compactMap { Downloads.list[$0]?.size }.reduce(0, +)).formatted(.byteCount(style: .file)) }
     private func hour(_ title: String, _ value: Binding<Int>) -> some View {
         Picker(title, selection: value) {
             ForEach(0..<24, id: \.self) { h in Text(Calendar.current.date(bySettingHour: h, minute: 0, second: 0, of: .now)!.formatted(.dateTime.hour())) }
@@ -243,7 +254,7 @@ private struct SettingsPanel: View {
 }
 
 private struct Thumb: View {
-    let scene: Scene, mood: Mood, selected: Bool, action: () -> Void
+    let scene: Scene, mood: Mood, selected: Bool, progress: Double?, action: () -> Void
     @Local private var image: CGImage?
     @Local private var hover = false
     @Environment(\.accessibilityReduceMotion) private var still
@@ -256,6 +267,12 @@ private struct Thumb: View {
                 Text(scene.title).font(.caption.weight(.medium)).lineLimit(1).padding(8)
             }
             .frame(width: 148, height: 88)
+            .overlay(alignment: .topTrailing) {
+                Group {
+                    if let progress { ProgressView(value: progress).progressViewStyle(.circular).controlSize(.small).tint(.white) }
+                    else if !scene.missing.isEmpty { Image(systemName: "arrow.down.circle.fill").font(.system(size: 16)).symbolRenderingMode(.palette).foregroundStyle(.white, .black.opacity(0.45)) }
+                }.padding(7)
+            }
             .clipShape(.rect(cornerRadius: 12))
             .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(.white.opacity(selected ? 1 : 0.18), lineWidth: selected ? 2.5 : 1) }
             .scaleEffect(hover && !still ? 1.04 : 1)
@@ -265,6 +282,7 @@ private struct Thumb: View {
         .onHover { hover = $0 }
         .animation(.smooth(duration: 0.2), value: hover)
         .accessibilityLabel(scene.title)
+        .accessibilityValue(progress != nil ? "Downloading" : scene.missing.isEmpty ? "" : "Not downloaded yet")
         .accessibilityAddTraits(selected ? .isSelected : [])
         .task(id: scene.moods ? mood : .day) { image = await scene.thumbnail(mood) ?? image }
     }

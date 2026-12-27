@@ -2,7 +2,7 @@
 # Builds the app and its DMG into build/. "./build.sh app" stops before the DMG.
 set -euo pipefail
 cd "$(dirname "$0")"
-NAME="Driftwall"; ID="app.grabbit.driftwall"; VERSION="1.1"
+NAME="Driftwall"; ID="app.grabbit.driftwall"; VERSION="1.2"
 OUT=build; APP="$OUT/$NAME.app"; EXT="$APP/Contents/Extensions/DriftwallWallpaper.appex"
 rm -rf "$OUT/dmg" "$APP"; mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources/Videos" "$EXT/Contents/MacOS"
 
@@ -16,7 +16,9 @@ for p in "${pids[@]}"; do wait "$p"; done
 lipo -create "$OUT"/app-* -output "$APP/Contents/MacOS/$NAME"
 lipo -create "$OUT"/ext-* -output "$EXT/Contents/MacOS/DriftwallWallpaper"
 rm "$OUT"/app-* "$OUT"/ext-*
-cp -c videos/*.mov "$APP/Contents/Resources/Videos/"
+# these come with the app; the app downloads the others from the "backgrounds-1" release when they are wanted
+cp -c videos/{aurora,village,reef,rain,planet,silk,nightshift,garden,robots}.mov videos/ridgeline-*.mov "$APP/Contents/Resources/Videos/"
+cp -R backgrounds "$APP/Contents/Resources/Backgrounds"
 cp tools/icon.icns "$APP/Contents/Resources/AppIcon.icns"
 cp LICENSES.txt "$APP/Contents/Resources/"
 
