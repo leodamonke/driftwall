@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 NAME="Driftwall"; ID="app.grabbit.driftwall"; VERSION="1.2"
-OUT=build; APP="$OUT/$NAME.app"; EXT="$APP/Contents/Extensions/DriftwallWallpaper.appex"
+OUT="${OUT:-build}"; APP="$OUT/$NAME.app"; EXT="$APP/Contents/Extensions/DriftwallWallpaper.appex"
 rm -rf "$OUT/dmg" "$APP"; mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources/Videos" "$EXT/Contents/MacOS"
 
 pids=()
