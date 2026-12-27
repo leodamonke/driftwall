@@ -1,0 +1,6 @@
+build/
+videos/
+.DS_Store
+tools/private/
+samples/
+tools/web/three
